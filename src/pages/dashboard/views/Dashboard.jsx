@@ -9,9 +9,9 @@ import { AppCards, IncidentList, Stat, Status } from '@/components/interface/Met
 import { TrendChart } from '@/components/interface/TrendChart';
 
 const metrics = {
-  income: { label: 'Cash collected', format: money, color: '#ff886f' },
-  activity: { label: 'Activity events', format: number, color: '#72d4c1' },
-  minutes: { label: 'Downtime minutes', format: number, color: '#b5a3ff' },
+  income: { label: 'Cash collected', format: money, color: '--coral' },
+  activity: { label: 'Activity events', format: number, color: '--mint' },
+  minutes: { label: 'Downtime minutes', format: number, color: '--lavender' },
 };
 
 function PageTitle({ label, title, description }) {

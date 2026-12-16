@@ -1,10 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111218" />
+    <meta name="theme-color" content="#151412" />
     <meta name="description" content="Forte Console brings app availability, finances, and activity into one dashboard." />
+    <script>
+      try {
+        if (localStorage.getItem('forte-theme') === 'light') {
+          document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="theme-color"]').content = '#f7f2e9';
+        }
+      } catch {
+        // The theme still works for the current visit.
+      }
+    </script>
     <title>Forte Console</title>
   </head>
   <body>
