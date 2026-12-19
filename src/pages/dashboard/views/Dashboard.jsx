@@ -25,7 +25,7 @@ function ChartPanel({ data, initial = 'income', selectable = false, activityLabe
   return (
     <section className="panel trend-panel">
       <div className="panel-heading">
-        <div><h2>{selectable ? 'Performance' : label}</h2><p>{selected === 'minutes' ? 'Recorded incident time by UTC day; gaps indicate unknown coverage.' : 'Daily reported values; gaps indicate missing data.'}</p></div>
+        <div><h2>{selectable ? 'Performance' : label}</h2><p>{selected === 'minutes' ? 'Recorded incident time by UTC day; gaps indicate unknown coverage.' : 'Daily Forte ledger values; product API reports are shown separately. Gaps indicate missing data.'}</p></div>
         {selectable && (
           <div className="segmented" aria-label="Chart metric">
             {[['income', 'Revenue'], ['activity', 'Activity'], ['minutes', 'Downtime']].map(([id, title]) => (
@@ -40,6 +40,33 @@ function ChartPanel({ data, initial = 'income', selectable = false, activityLabe
         : <p className="empty chart-empty">No reported {selected === 'minutes' ? 'incident time' : selected === 'income' ? 'financial data' : 'activity'} for this period.</p>}
     </section>
   );
+}
+
+function SourceSection({ app, kind }) {
+  const section = app.source?.[kind];
+  const [selection, setSelection] = useState(null);
+  const format = kind === 'finance' ? money : number;
+  const convert = (value) => value == null ? null : kind === 'finance' ? value / 100 : value;
+  const metric = section?.metrics?.find((item) => item.key === selection)
+    || section?.metrics?.find((item) => item.coverageDays > 0) || section?.metrics?.[0];
+  const status = section?.status;
+  const messages = { unsupported: 'Reporting API not available', unconfigured: 'Server credential not configured', unavailable: 'Source API unavailable' };
+  return <section className="panel table-panel">
+    <div className="panel-heading"><div><h2>{app.name} · {kind === 'finance' ? 'Source finances' : 'Source activity'}</h2>
+      <p>{kind === 'finance' ? 'Product-reported figures; not added to Forte cash or profit.' : 'Daily activity directly from the product API.'}</p></div>
+      <span>{status === 'connected' ? 'Connected' : messages[status] || 'Not configured'}</span>
+    </div>
+    {status === 'connected' && <>
+      <div className="table-scroll"><table><thead><tr><th>Metric</th><th>Reported total</th><th>Known days</th></tr></thead>
+        <tbody>{section.metrics.map((item) => <tr key={item.key}><th><button type="button" className="source-metric" aria-pressed={metric?.key === item.key} onClick={() => setSelection(item.key)}>{item.label}</button></th><td>{format(convert(item.total))}</td><td>{item.coverageDays}/{section.rows.length}</td></tr>)}</tbody></table></div>
+      {metric?.coverageDays > 0 && <TrendChart trend={section.rows.map((row) => ({ date: Date.parse(row.date), value: convert(row[metric.key]) }))} metric="value" label={metric.label} color={kind === 'finance' ? '--coral' : '--mint'} format={format} />}
+    </>}
+    {status === 'unavailable' && <p className="empty">{section.reason}</p>}
+  </section>;
+}
+
+function SourceReports({ data, kind }) {
+  return data.apps.map((app) => <SourceSection key={app.id + ':' + kind} app={app} kind={kind} />);
 }
 
 function Attention({ data }) {
@@ -69,6 +96,7 @@ export function Overview() {
         <Stat label="Operational apps" value={`${available} / ${data.apps.length}`} detail={`${data.openIncidents.length} open incident${data.openIncidents.length === 1 ? '' : 's'}`} icon="pulse" tone="gold" />
       </div>
       <div className="overview-grid"><ChartPanel data={data} selectable /><Attention data={data} /></div>
+      <SourceReports data={data} kind="activity" />
       <section className="apps-section">
         <div className="section-heading"><div><h2>Monitored apps</h2><p>Select an app to see its history and finances.</p></div><span>{data.apps.length} apps</span></div>
         <AppCards items={data.apps} />
@@ -177,6 +205,7 @@ export function Finances() {
       <FinanceStats data={data} />
       <ChartPanel data={data} />
       <FinanceBreakdown data={data} />
+      <SourceReports data={data} kind="finance" />
       <Infrastructure data={data} />
       <Transactions data={data} />
     </>
@@ -196,6 +225,7 @@ export function Activity() {
           <tbody>{data.apps.map((app) => <tr key={app.id}><th><Link to={`/apps/${app.id}`}>{app.name}</Link></th><td>{number(app.activity)} · {app.metric}</td><td>{number(app.secondary)} · {app.secondaryMetric}</td><td>{number(app.activeUserDays)}</td><td>{app.activityCoverage}/{data.days}</td></tr>)}</tbody>
         </table></div>
       </section>
+      <SourceReports data={data} kind="activity" />
     </>
   );
 }
@@ -217,6 +247,8 @@ export function AppDetail() {
       </div>
       <div className="overview-grid"><ChartPanel key={appId} data={data} selectable activityLabel={app.metric} /><History data={data} /></div>
       <Availability data={data} />
+      <SourceReports data={data} kind="activity" />
+      <SourceReports data={data} kind="finance" />
       <Infrastructure data={data} />
       <Transactions data={data} />
     </>

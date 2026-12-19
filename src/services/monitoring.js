@@ -17,7 +17,7 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
     const probe = uptime.apps.find((item) => item.id === app.id);
     const style = apps.find((item) => item.id === app.id);
     return {
-      ...app, initials: style?.initials || app.name.slice(0, 1).toUpperCase(), color: style?.color || '#b5a3ff',
+      ...app, source: metrics.sources?.find((source) => source.appId === app.id), initials: style?.initials || app.name.slice(0, 1).toUpperCase(), color: style?.color || '#b5a3ff',
       metric: app.primaryMetric, secondaryMetric: app.secondaryMetric,
       income: major(app.finance?.cashCollectedMinor), costs: major(app.finance?.expensesMinor),
       netCash: major(app.finance?.netCashMinor), outstanding: major(app.finance?.outstandingMinor),

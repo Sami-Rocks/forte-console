@@ -219,3 +219,17 @@ tbody tr:last-child > * { border-bottom: 0; }
   .topbar { flex-wrap: wrap; }
   .topbar-actions { max-width: 100%; gap: 6px; }
 }
+
+.source-metric {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.source-metric[aria-pressed="true"] { color: var(--mint); font-weight: 600; }
+.source-metric:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }

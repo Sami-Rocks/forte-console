@@ -96,3 +96,11 @@ test('production console requires separate human authentication', () => {
   assert.equal(res.status, 401);
   assert.equal(auth({ headers: { authorization: 'Basic ' + Buffer.from('admin:' + 'a'.repeat(24)).toString('base64') } }, response()), true);
 });
+
+test('preserves source reports without mixing merchant sales into Forte cash', () => {
+  const source = { appId: 'gathera', activity: { status: 'connected', metrics: [], rows: [] }, finance: { status: 'connected', metrics: [{ key: 'gross_payments_collected', total: 999999 }], rows: [] } };
+  const data = normalizeOverview({ ...snapshot, metrics: { ...snapshot.metrics, sources: [source] } });
+  assert.deepEqual(data.apps[0].source, source);
+  assert.equal(data.income, 123.45);
+  assert.equal(data.apps[1].source, undefined);
+});
