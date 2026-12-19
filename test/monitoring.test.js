@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeOverview, monitoringService } from '../src/services/monitoring.js';
+import { money, number, percent, duration } from '../src/data/format.js';
+import { reportingHandler, consoleAuth } from '../server/reporting.js';
+
+const snapshot = {
+  uptime: { from: '2026-12-12T12:00:00Z', asOf: '2026-12-19T12:00:00Z', apps: [
+    { id: 'gathera', status: 'operational', downtimeSeconds: 7200, probes: { total: 10, successfulCheckPercent: 80, expectedChecks: 100 } },
+    { id: 'relay', status: 'unconfigured', downtimeSeconds: null, probes: null },
+  ], incidents: [{ id: '1', appId: 'gathera', startedAt: '2026-12-17T23:00:00Z', endedAt: '2026-12-18T01:00:00Z', downtimeSeconds: 7200 }] },
+  metrics: { days: 7, asOf: '2026-12-19T12:00:00Z', currency: 'GHS', apps: [
+    { id: 'gathera', name: 'Gathera', primaryMetric: 'Check-ins', secondaryMetric: 'SMS sent',
+      finance: { coverageDays: 1, cashCollectedMinor: 12345, expensesMinor: 2000, outstandingMinor: 500, netCashMinor: 10345, outstandingAsOf: '2026-12-18' },
+      activity: { coverageDays: 1, primaryCount: 7, secondaryCount: 0, activeUserDays: 3 } },
+    { id: 'relay', name: 'Relay', primaryMetric: 'Responses', secondaryMetric: 'Surveys submitted', finance: null, activity: null },
+  ], totals: { finance: { reportingApps: 1, cashCollectedMinor: 12345, expensesMinor: 2000, outstandingMinor: null, netCashMinor: 10345 }, activity: { reportingApps: 1, primaryCount: 7 } },
+  trend: [{ date: '2026-12-18', cashCollectedMinor: 12345, primaryCount: 7 }, { date: '2026-12-19', cashCollectedMinor: null, primaryCount: null }],
+  records: [{ appId: 'gathera', date: '2026-12-18', finance: { cashCollectedMinor: 12345, expensesMinor: 2000, outstandingMinor: 500 } }, { appId: 'relay', date: '2026-12-18', finance: null }] },
+  alerts: [{ id: 'report:relay', appId: 'relay', type: 'report_stale' }],
+};
+
+test('maps pesewas, coverage, zero values and missing balances without inventing data', () => {
+  const data = normalizeOverview(snapshot);
+  assert.equal(data.income, 123.45);
+  assert.equal(data.netCash, 103.45);
+  assert.equal(data.outstanding, null);
+  assert.equal(data.apps[0].outstanding, 5);
+  assert.equal(data.apps[0].secondary, 0);
+  assert.equal(data.apps[0].activeUserDays, 3);
+  assert.equal(data.apps[1].income, null);
+  assert.equal(data.apps[1].uptime, null);
+  assert.equal(data.apps[0].uptime, 80);
+  assert.equal(data.trend[1].income, null);
+  assert.equal(data.records.length, 1);
+  assert.equal(data.alerts[0].appName, 'Relay');
+  assert.equal(data.downtimeTrend.find((row) => row.date === Date.parse('2026-12-17')).minutes, 60);
+  assert.equal(data.downtimeTrend.find((row) => row.date === Date.parse('2026-12-18')).minutes, 60);
+  assert.equal(data.downtimeTrend.find((row) => row.date === Date.parse('2026-12-19')).minutes, null);
+  assert.equal(data.downtime, 120);
+});
+
+test('formatters distinguish missing values from zero', () => {
+  for (const formatter of [money, number, percent, duration]) {
+    assert.equal(formatter(null), '—');
+    assert.notEqual(formatter(0), '—');
+  }
+});
+
+function response() {
+  return { writeHead(status, headers) { this.status = status; this.headers = headers; }, end(body) { this.body = JSON.parse(body); } };
+}
+
+test('proxy authenticates upstream only, permits scoped reads, rejects arbitrary paths and methods', async () => {
+  const seen = [];
+  const proxy = reportingHandler({ FORTE_API_URL: 'https://example.test', FORTE_REPORTING_TOKEN: 'secret-for-test' }, async (url, options) => {
+    seen.push({ url: url.href, options });
+    return { ok: true, json: async () => snapshot };
+  });
+  const res = response();
+  await proxy({ method: 'GET', url: '/api/console/overview?days=7&app=gathera', headers: { authorization: 'Basic user' } }, res);
+  assert.equal(res.status, 200);
+  assert.equal(seen[0].url, 'https://example.test/api/v1/overview?days=7&app=gathera');
+  assert.equal(seen[0].options.headers.authorization, 'Bearer secret-for-test');
+  assert.equal(seen[0].options.redirect, 'error');
+  assert.equal(res.headers['cache-control'], 'no-store');
+  assert.ok(!JSON.stringify(res.body).includes('secret-for-test'));
+  for (const [method, url, status] of [
+    ['PUT', '/api/console/overview', 405], ['GET', '/api/console/reports', 404],
+    ['GET', '/api/console/overview?days=1', 400], ['GET', '/api/console/overview?url=https://evil.test', 400],
+  ]) {
+    const output = response();
+    await proxy({ method, url, headers: {} }, output);
+    assert.equal(output.status, status);
+  }
+  assert.equal(seen.length, 1);
+});
+
+test('missing token and upstream failure produce explicit errors', async () => {
+  const missing = reportingHandler({}, () => assert.fail('must not fetch'));
+  let res = response();
+  await missing({ method: 'GET', url: '/api/console/overview' }, res);
+  assert.equal(res.status, 503);
+  res = response();
+  const failing = reportingHandler({ FORTE_REPORTING_TOKEN: 'test' }, async () => ({ ok: false, status: 401 }));
+  await failing({ method: 'GET', url: '/api/console/overview' }, res);
+  assert.equal(res.status, 502);
+  assert.match(res.body.error, /credential was rejected/);
+});
+
+test('production console requires separate human authentication', () => {
+  assert.throws(() => consoleAuth({}), /CONSOLE_USERNAME/);
+  const auth = consoleAuth({ CONSOLE_USERNAME: 'admin', CONSOLE_PASSWORD: 'a'.repeat(24) });
+  const res = response();
+  assert.equal(auth({ headers: {} }, res), false);
+  assert.equal(res.status, 401);
+  assert.equal(auth({ headers: { authorization: 'Basic ' + Buffer.from('admin:' + 'a'.repeat(24)).toString('base64') } }, response()), true);
+});

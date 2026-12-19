@@ -202,3 +202,20 @@ tbody tr:last-child > * { border-bottom: 0; }
   .app-card-top > .bp5-icon { display: none; }
   .app-card-top strong { white-space: normal; }
 }
+
+.live-label { color: var(--mint); }
+.live-label .sample-dot { background: var(--mint); }
+.status--unconfigured, .status--unknown { color: var(--muted); }
+.status--checking { color: var(--gold); }
+.connection-state { min-height: 300px; display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; }
+.connection-state h2, .connection-state p { margin: 0; }
+.connection-state p { color: var(--muted); }
+.chart-empty { min-height: 200px; display: grid; place-items: center; }
+.cell-subtitle { display: block; font-size: 11px; color: var(--muted); }
+.alert-list { list-style: none; padding: 0; margin: 10px 0; }
+.alert-list li { color: var(--gold); display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+
+@media (max-width: 400px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-actions { max-width: 100%; gap: 6px; }
+}

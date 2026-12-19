@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useState } from 'react';
 import { Icon } from '@blueprintjs/core';
 import { NavLink, Outlet } from 'react-router-dom';
-import { apps, snapshotTime } from '@/data/demo';
+import { apps } from '@/data/apps';
 import Data from '@/context/Data';
 import Dispatch from '@/context/Dispatch';
 import { changePeriod } from '@/actions';
@@ -16,7 +16,7 @@ const links = [
 ];
 
 export function Shell() {
-  const { state } = useContext(Data);
+  const { state, overview, error, loading, refresh } = useContext(Data);
   const dispatch = useContext(Dispatch);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme);
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -56,8 +56,8 @@ export function Shell() {
       <div className="workspace">
         <DotField theme={theme} />
         <header className="topbar">
-          <span className="sample-label"><span className="sample-dot" /> Demo data</span>
-          <div className="topbar-actions">
+          <span className={'sample-label ' + (overview ? 'live-label' : '')} role="status"><span className="sample-dot" />{loading ? 'Connecting…' : error ? 'API unavailable' : 'Live reporting'}</span>
+          <div className="topbar-actions"><button className="theme-toggle" type="button" onClick={refresh} disabled={loading} aria-label="Refresh reporting data"><Icon icon="refresh" size={15} /><span>Refresh</span></button>
             <label className="period-select">
               <Icon icon="calendar" size={15} />
               <select aria-label="Reporting period" value={state.days} onChange={(event) => dispatch(changePeriod(Number(event.target.value)))}>
@@ -73,8 +73,8 @@ export function Shell() {
           </div>
         </header>
         <main className="content">
-          <Outlet context={{ theme }} />
-          <footer className="footnote"><span>Forte Console</span><span>Sample snapshot · {dateLabel(snapshotTime)} 2026 · GMT</span></footer>
+          {loading ? <section className="panel connection-state" role="status"><Icon icon="cloud" size={25} /><h2>Loading reporting data</h2><p>Connecting to FORTE backend.</p></section> : error ? <section className="panel connection-state" role="alert"><Icon icon="warning-sign" size={25} /><h2>Could not load reporting data</h2><p>{error}</p><button className="theme-toggle" type="button" onClick={refresh}>Try again</button></section> : <Outlet context={{ theme }} />}
+          <footer className="footnote"><span>Forte Console</span><span>{overview ? `Updated · ${dateLabel(overview.asOf)} · GMT` : 'Awaiting reporting data'}</span></footer>
         </main>
       </div>
     </div>

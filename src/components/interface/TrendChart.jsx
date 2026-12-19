@@ -29,7 +29,7 @@ export function TrendChart({ trend, metric, label, color, format }) {
             gradient.addColorStop(1, `${metricColor}02`);
             return gradient;
           },
-          fill: true, tension: 0.34, pointRadius: 0, pointHitRadius: 14, pointHoverRadius: 4,
+          fill: true, tension: 0.34, pointRadius: 2, pointHitRadius: 14, pointHoverRadius: 4,
         }],
       },
       options: {

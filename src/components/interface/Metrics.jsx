@@ -1,10 +1,9 @@
 import { Icon } from '@blueprintjs/core';
 import { Link } from 'react-router-dom';
 import { dateLabel, duration, money, number, statusLabel } from '@/data/format';
-import { apps } from '@/data/demo';
 
 export function Status({ status }) {
-  return <span className={`status status--${status}`}><span />{statusLabel[status]}</span>;
+  return <span className={`status status--${status}`}><span />{statusLabel[status] || statusLabel.unknown}</span>;
 }
 
 export function Stat({ label, value, detail, icon, tone }) {
@@ -40,7 +39,7 @@ export function AppCards({ items }) {
 }
 
 export function IncidentList({ incidents }) {
-  if (!incidents.length) return <p className="empty">No incidents in this period.</p>;
+  if (!incidents.length) return <p className="empty">No recorded incidents in this period.</p>;
 
   return (
     <ul className="incident-list">
@@ -51,7 +50,7 @@ export function IncidentList({ incidents }) {
           </span>
           <div>
             <strong>{incident.title}</strong>
-            <small>{apps.find((app) => app.id === incident.appId).name} · {dateLabel(incident.started)}</small>
+            <small>{incident.appName} · {dateLabel(incident.started)}</small>
             <span className="incident-meta">{incident.ended ? `Resolved · ${duration(incident.minutes)}` : `Ongoing · ${duration(incident.minutes)}`}</span>
           </div>
         </li>
