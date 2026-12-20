@@ -1,23 +1,8 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
-
-const hash = (value) => createHash('sha256').update(value).digest();
 export const endpoint = '/api/console/overview';
 
 function send(res, status, value, headers = {}) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
   res.end(JSON.stringify(value));
-}
-
-export function consoleAuth(env) {
-  const user = env.CONSOLE_USERNAME;
-  const password = env.CONSOLE_PASSWORD;
-  if (!user || !password || password.length < 24 || user.includes(':')) throw new Error('Set CONSOLE_USERNAME and a CONSOLE_PASSWORD of at least 24 characters');
-  const expected = hash('Basic ' + Buffer.from(user + ':' + password).toString('base64'));
-  return (req, res) => {
-    if (timingSafeEqual(expected, hash(req.headers.authorization || ''))) return true;
-    send(res, 401, { error: 'Console sign-in required' }, { 'www-authenticate': 'Basic realm="FORTE Console", charset="UTF-8"' });
-    return false;
-  };
 }
 
 export function reportingHandler(env, fetcher = fetch) {
@@ -54,6 +39,7 @@ export function reportingHandler(env, fetcher = fetch) {
       }
       const body = await result.json();
       if (!body?.uptime || !body?.metrics || !Array.isArray(body.alerts)) throw new Error('Invalid reporting response');
+      if (!Array.isArray(body.metrics.sources)) return send(res, 502, { error: 'FORTE backend is running an outdated reporting revision. Deploy the product-connector backend before using this Console.' });
       return send(res, 200, body);
     } catch {
       return send(res, 502, { error: 'Unable to reach the FORTE reporting API. Please retry.' });

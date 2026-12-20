@@ -233,3 +233,13 @@ tbody tr:last-child > * { border-bottom: 0; }
 }
 .source-metric[aria-pressed="true"] { color: var(--mint); font-weight: 600; }
 .source-metric:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+
+.sign-in-screen { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--canvas, #151412); }
+.sign-in-panel { width: min(100%, 430px); padding: 32px; }
+.sign-in-panel h1 { font-size: 26px; margin: 24px 0; }
+.sign-in-form { display: grid; gap: 18px; }
+.sign-in-form label { display: grid; gap: 8px; color: var(--muted); }
+.sign-in-form input { width: 100%; padding: 12px; border: 1px solid var(--line); background: var(--panel-raised); color: var(--ink); font: inherit; }
+.sign-in-form button { border: 0; background: var(--coral); color: #151412; padding: 12px; font: inherit; font-weight: bold; cursor: pointer; }
+.sign-in-form button:disabled { opacity: .55; cursor: wait; }
+.sign-in-error { color: var(--coral); }

@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeOverview, monitoringService } from '../src/services/monitoring.js';
 import { money, number, percent, duration } from '../src/data/format.js';
-import { reportingHandler, consoleAuth } from '../server/reporting.js';
+import { reportingHandler } from '../server/reporting.js';
 
 const snapshot = {
   uptime: { from: '2026-12-12T12:00:00Z', asOf: '2026-12-19T12:00:00Z', apps: [
     { id: 'gathera', status: 'operational', downtimeSeconds: 7200, probes: { total: 10, successfulCheckPercent: 80, expectedChecks: 100 } },
     { id: 'relay', status: 'unconfigured', downtimeSeconds: null, probes: null },
   ], incidents: [{ id: '1', appId: 'gathera', startedAt: '2026-12-17T23:00:00Z', endedAt: '2026-12-18T01:00:00Z', downtimeSeconds: 7200 }] },
-  metrics: { days: 7, asOf: '2026-12-19T12:00:00Z', currency: 'GHS', apps: [
+  metrics: { sources: [], days: 7, asOf: '2026-12-19T12:00:00Z', currency: 'GHS', apps: [
     { id: 'gathera', name: 'Gathera', primaryMetric: 'Check-ins', secondaryMetric: 'SMS sent',
       finance: { coverageDays: 1, cashCollectedMinor: 12345, expensesMinor: 2000, outstandingMinor: 500, netCashMinor: 10345, outstandingAsOf: '2026-12-18' },
       activity: { coverageDays: 1, primaryCount: 7, secondaryCount: 0, activeUserDays: 3 } },
@@ -88,19 +88,27 @@ test('missing token and upstream failure produce explicit errors', async () => {
   assert.match(res.body.error, /credential was rejected/);
 });
 
-test('production console requires separate human authentication', () => {
-  assert.throws(() => consoleAuth({}), /CONSOLE_USERNAME/);
-  const auth = consoleAuth({ CONSOLE_USERNAME: 'admin', CONSOLE_PASSWORD: 'a'.repeat(24) });
-  const res = response();
-  assert.equal(auth({ headers: {} }, res), false);
-  assert.equal(res.status, 401);
-  assert.equal(auth({ headers: { authorization: 'Basic ' + Buffer.from('admin:' + 'a'.repeat(24)).toString('base64') } }, response()), true);
-});
-
 test('preserves source reports without mixing merchant sales into Forte cash', () => {
   const source = { appId: 'gathera', activity: { status: 'connected', metrics: [], rows: [] }, finance: { status: 'connected', metrics: [{ key: 'gross_payments_collected', total: 999999 }], rows: [] } };
   const data = normalizeOverview({ ...snapshot, metrics: { ...snapshot.metrics, sources: [source] } });
   assert.deepEqual(data.apps[0].source, source);
   assert.equal(data.income, 123.45);
   assert.equal(data.apps[1].source, undefined);
+});
+
+test('uses product activity for overview while leaving Forte cash ledger separate', () => {
+  const source = { appId: 'gathera', activity: { status:'connected', metrics:[{key:'visitor_check_ins',label:'Visitor check-ins',total:4,coverageDays:1},{key:'sms_segments_accepted',label:'SMS segments accepted',total:7,coverageDays:1}], rows:[{date:'2026-12-18',visitor_check_ins:4,sms_segments_accepted:7}] }, finance:{status:'connected',metrics:[],rows:[]} };
+  const data = normalizeOverview({...snapshot, metrics:{...snapshot.metrics,sources:[source]}});
+  assert.equal(data.activity,4);
+  assert.equal(data.apps[0].metric,'Visitor check-ins');
+  assert.equal(data.apps[0].secondary,7);
+  assert.equal(data.trend[0].activity,4);
+  assert.equal(data.income,123.45);
+});
+test('outdated backend cannot silently display an empty dashboard', async () => {
+  const old = {...snapshot,metrics:{...snapshot.metrics,sources:undefined}};
+  const proxy = reportingHandler({FORTE_REPORTING_TOKEN:'test'}, async () => ({ok:true,json:async()=>old}));
+  const res=response();await proxy({method:'GET',url:'/api/console/overview'},res);
+  assert.equal(res.status,502);
+  assert.match(res.body.error,/outdated reporting revision/);
 });

@@ -16,7 +16,7 @@ const links = [
 ];
 
 export function Shell() {
-  const { state, overview, error, loading, refresh } = useContext(Data);
+  const { state, overview, error, loading, refresh, signOut } = useContext(Data);
   const dispatch = useContext(Dispatch);
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme);
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
@@ -57,7 +57,7 @@ export function Shell() {
         <DotField theme={theme} />
         <header className="topbar">
           <span className={'sample-label ' + (overview ? 'live-label' : '')} role="status"><span className="sample-dot" />{loading ? 'Connecting…' : error ? 'API unavailable' : 'Live reporting'}</span>
-          <div className="topbar-actions"><button className="theme-toggle" type="button" onClick={refresh} disabled={loading} aria-label="Refresh reporting data"><Icon icon="refresh" size={15} /><span>Refresh</span></button>
+          <div className="topbar-actions"><button className="theme-toggle" type="button" onClick={signOut}>Sign out</button><button className="theme-toggle" type="button" onClick={refresh} disabled={loading} aria-label="Refresh reporting data"><Icon icon="refresh" size={15} /><span>Refresh</span></button>
             <label className="period-select">
               <Icon icon="calendar" size={15} />
               <select aria-label="Reporting period" value={state.days} onChange={(event) => dispatch(changePeriod(Number(event.target.value)))}>

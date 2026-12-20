@@ -3,6 +3,12 @@ import { apps } from '../data/apps.js';
 const DAY = 86_400_000;
 const major = (n) => n == null ? null : n / 100;
 const minutes = (n) => n == null ? null : n / 60;
+const sourceActivityKeys = {
+  gathera: ['visitor_check_ins', 'sms_segments_accepted'],
+  'studio-282': ['paid_orders_by_order_date', 'users_registered'],
+  relay: ['submissions', 'forms_created'],
+  'idaba-eats': ['completedOrders', 'onlineOrdersCreated'],
+};
 const totalKnown = (values) => values.some((n) => n != null) ? values.reduce((sum, n) => sum + (n ?? 0), 0) : null;
 
 export function normalizeOverview({ uptime, metrics, alerts }) {
@@ -16,15 +22,20 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
   const items = metrics.apps.map((app) => {
     const probe = uptime.apps.find((item) => item.id === app.id);
     const style = apps.find((item) => item.id === app.id);
+    const source = metrics.sources?.find((source) => source.appId === app.id);
+    const keys = sourceActivityKeys[app.id] || [];
+    const sourceActivity = source?.activity?.status === 'connected' ? source.activity : null;
+    const primary = sourceActivity?.metrics.find(metric => metric.key === keys[0]);
+    const secondary = sourceActivity?.metrics.find(metric => metric.key === keys[1]);
     return {
-      ...app, source: metrics.sources?.find((source) => source.appId === app.id), initials: style?.initials || app.name.slice(0, 1).toUpperCase(), color: style?.color || '#b5a3ff',
-      metric: app.primaryMetric, secondaryMetric: app.secondaryMetric,
+      ...app, source, initials: style?.initials || app.name.slice(0, 1).toUpperCase(), color: style?.color || '#b5a3ff',
+      metric: primary?.label ?? app.primaryMetric, secondaryMetric: secondary?.label ?? app.secondaryMetric,
       income: major(app.finance?.cashCollectedMinor), costs: major(app.finance?.expensesMinor),
       netCash: major(app.finance?.netCashMinor), outstanding: major(app.finance?.outstandingMinor),
-      activity: app.activity?.primaryCount ?? null, secondary: app.activity?.secondaryCount ?? null, activeUserDays: app.activity?.activeUserDays ?? null,
+      activity: sourceActivity ? primary?.total ?? null : app.activity?.primaryCount ?? null, secondary: sourceActivity ? secondary?.total ?? null : app.activity?.secondaryCount ?? null, activeUserDays: sourceActivity ? null : app.activity?.activeUserDays ?? null,
       downtime: minutes(probe?.downtimeSeconds), uptime: probe?.probes?.successfulCheckPercent ?? null,
       probes: probe?.probes ?? null, status: probe?.status || 'unknown', lastCheck: probe?.lastCheck ?? null,
-      financeCoverage: app.finance?.coverageDays ?? 0, activityCoverage: app.activity?.coverageDays ?? 0,
+      financeCoverage: app.finance?.coverageDays ?? 0, activityCoverage: sourceActivity ? primary?.coverageDays ?? 0 : app.activity?.coverageDays ?? 0,
     };
   });
   const downtimeTrend = [];
@@ -40,17 +51,24 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
     });
     downtimeTrend.push({ date, minutes: totalKnown(values) });
   }
-  const finance = metrics.totals.finance, activity = metrics.totals.activity;
+  const finance = metrics.totals.finance;
+  const activity = totalKnown(items.map(item => item.activity));
   return {
     apps: items, days: metrics.days, asOf: metrics.asOf, currency: metrics.currency,
     income: major(finance?.cashCollectedMinor), costs: major(finance?.expensesMinor), netCash: major(finance?.netCashMinor),
     outstanding: major(finance?.outstandingMinor), outstandingAsOf: finance?.outstandingAsOf ?? null,
-    activity: activity?.primaryCount ?? null, downtime: totalKnown(items.map((app) => app.downtime)),
-    financeReportingApps: finance?.reportingApps ?? 0, activityReportingApps: activity?.reportingApps ?? 0,
+    activity, downtime: totalKnown(items.map((app) => app.downtime)),
+    financeReportingApps: finance?.reportingApps ?? 0, activityReportingApps: items.filter(item => item.activity != null).length,
     monitoredApps: items.filter((app) => app.downtime != null).length,
     history, openIncidents: history.filter((incident) => !incident.ended),
     alerts: alerts.map((alert) => ({ ...alert, appName: names.get(alert.appId) || alert.appId })),
-    trend: metrics.trend.map((row) => ({ date: Date.parse(row.date), income: major(row.cashCollectedMinor), activity: row.primaryCount })),
+    trend: metrics.trend.map((row) => {
+      const activity = totalKnown(items.map(item => {
+        if (item.source?.activity?.status === 'connected') return item.source.activity.rows.find(day => day.date === row.date)?.[sourceActivityKeys[item.id]?.[0]] ?? null;
+        return metrics.records.find(record => record.appId === item.id && record.date === row.date)?.activity?.primaryCount ?? null;
+      }));
+      return { date: Date.parse(row.date), income: major(row.cashCollectedMinor), activity };
+    }),
     downtimeTrend,
     records: metrics.records.filter((row) => row.finance != null).map((row) => ({
       appId: row.appId, appName: names.get(row.appId) || row.appId, date: Date.parse(row.date),
@@ -65,7 +83,7 @@ export const monitoringService = {
     if (appId) query.set('app', appId);
     const response = await fetch('/api/console/overview?' + query, { signal, cache: 'no-store', credentials: 'same-origin' });
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error || 'Reporting API unavailable');
+    if (!response.ok) throw Object.assign(new Error(body.error || 'Reporting API unavailable'), { status: response.status });
     return normalizeOverview(body);
   },
 };

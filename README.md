@@ -1,17 +1,33 @@
 # FORTE Console
 
-The console reads the live FORTE reporting backend through a same-origin server proxy. No reporting token is included in the React bundle. The UI never falls back to synthetic figures.
+The Console uses live product reports through a same-origin server proxy. The
+browser never receives a backend or product token. Old backend revisions show
+an explicit deployment error. A username/password sign-in issues an eight-hour
+HttpOnly signed session cookie (Secure in production, SameSite Strict).
+Reporting endpoints require the session even in local development. Sign-out
+clears the browser cookie; rotating the signing key invalidates issued sessions.
+This is a single-admin login; keep one instance for per-process login throttling.
 
-## Local development (Node 24+)
+## Local (Node 24+)
 
-1. Copy `.env.example` to `.env.local` and set `FORTE_REPORTING_TOKEN` from the reporting credential in Google Secret Manager (`forte-reporting-token`, project `forte-551c2`). Do not paste it into chat or prefix the variable with `VITE_`.
-2. Run `npm ci`, then `npm run dev`. The dev server binds to loopback at http://127.0.0.1:4180. Never expose Vite directly to the public internet.
-3. Run `npm test` and `npm run build`.
+In the owner's authenticated Terminal, run `bash scripts/run-local.sh`. Choose
+a local password of at least 24 characters. The script securely reads the existing
+Forte reporting secret from Google Secret Manager, generates a local session key,
+installs dependencies, and starts Vite on `http://localhost:4180`.
+No values are printed or written to Git. Alternatively provide the environment
+variables in .env.local (ignored by Git). Never prefix a credential with VITE_.
 
-An absent or rejected token shows a connection error instead of demo data.
+## Production (Cloud Run)
 
-## Production
+Run `bash scripts/deploy-console.sh` from the repository after verifying the
+Forte backend. This creates/reuses a dedicated runtime identity and dedicated
+Console secrets; it prompts for a password only when the password secret does
+not already exist. Existing secrets are not rotated. The runtime identity is
+granted access to these three secrets only. The public service serves the login
+page and browser assets; every reporting request requires an authenticated
+session. Use HTTPS. Deploy the Dockerfile, not the static dist folder alone.
+If a custom domain's forwarded host differs, configure CONSOLE_ORIGIN as the
+exact HTTPS origin.
 
-Run `npm run build` then `npm start` behind HTTPS. The server serves the compiled SPA and proxies only the reporting overview GET endpoint. Configure `FORTE_API_URL`, `FORTE_REPORTING_TOKEN`, and independent `CONSOLE_USERNAME` / `CONSOLE_PASSWORD` secrets (password at least 24 characters). The production server requires human Basic authentication on every route; use a unique random password, never the API reporting token. For Cloud Run, supply `HOST=0.0.0.0` and the platform's `PORT`; inject secrets from Secret Manager. Do not deploy only the static bundle to Firebase Hosting without an authenticated proxy. HTTPS is required when using Basic authentication remotely.
-
-The backend is currently deployed separately. Product ingestion credentials, health URLs and reports must be configured separately before real activity and finance totals appear. Missing data is represented explicitly, and probe success rate is not a time-based uptime SLA.
+Product finance reports remain separate from Forte cash/profit. Missing values
+remain unavailable, and availability statistics reflect only observed checks.

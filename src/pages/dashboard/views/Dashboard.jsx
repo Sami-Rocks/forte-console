@@ -25,7 +25,7 @@ function ChartPanel({ data, initial = 'income', selectable = false, activityLabe
   return (
     <section className="panel trend-panel">
       <div className="panel-heading">
-        <div><h2>{selectable ? 'Performance' : label}</h2><p>{selected === 'minutes' ? 'Recorded incident time by UTC day; gaps indicate unknown coverage.' : 'Daily Forte ledger values; product API reports are shown separately. Gaps indicate missing data.'}</p></div>
+        <div><h2>{selectable ? 'Performance' : label}</h2><p>{selected === 'minutes' ? 'Recorded incident time by UTC day; gaps indicate unknown coverage.' : 'Daily reported values. Product activity uses one primary metric per app; finance reflects the Forte cash ledger only.'}</p></div>
         {selectable && (
           <div className="segmented" aria-label="Chart metric">
             {[['income', 'Revenue'], ['activity', 'Activity'], ['minutes', 'Downtime']].map(([id, title]) => (
@@ -58,7 +58,7 @@ function SourceSection({ app, kind }) {
     </div>
     {status === 'connected' && <>
       <div className="table-scroll"><table><thead><tr><th>Metric</th><th>Reported total</th><th>Known days</th></tr></thead>
-        <tbody>{section.metrics.map((item) => <tr key={item.key}><th><button type="button" className="source-metric" aria-pressed={metric?.key === item.key} onClick={() => setSelection(item.key)}>{item.label}</button></th><td>{format(convert(item.total))}</td><td>{item.coverageDays}/{section.rows.length}</td></tr>)}</tbody></table></div>
+        <tbody>{section.metrics.map((item) => <tr key={item.key}><th><button type="button" className="source-metric" aria-pressed={metric?.key === item.key} onClick={() => setSelection(item.key)}>{item.label}</button></th><td>{item.total == null ? 'Unavailable' : format(convert(item.total))}</td><td>{item.coverageDays}/{section.rows.length}</td></tr>)}</tbody></table></div>
       {metric?.coverageDays > 0 && <TrendChart trend={section.rows.map((row) => ({ date: Date.parse(row.date), value: convert(row[metric.key]) }))} metric="value" label={metric.label} color={kind === 'finance' ? '--coral' : '--mint'} format={format} />}
     </>}
     {status === 'unavailable' && <p className="empty">{section.reason}</p>}
@@ -76,7 +76,7 @@ function Attention({ data }) {
         <div><h2>Needs attention</h2><p>Open and recently resolved incidents</p></div>
         {data.openIncidents.length > 0 && <span className="open-count">{data.openIncidents.length} open</span>}
       </div>
-      {data.alerts.length > 0 && <ul className="alert-list">{data.alerts.map((alert) => <li key={alert.id}><Icon icon="warning-sign" size={15} /><span>{alert.appName}: {({ outage: 'Active outage', monitor_stale: 'Monitoring data is stale', report_stale: 'Daily reports are missing' })[alert.type] || alert.type}</span></li>)}</ul>}
+      {data.alerts.length > 0 && <ul className="alert-list">{data.alerts.map((alert) => <li key={alert.id}><Icon icon="warning-sign" size={15} /><span>{alert.appName}: {({ outage: 'Active outage', monitor_stale: 'Monitoring data is stale', report_stale: 'Daily reports are missing', source_unavailable: 'Product reporting API unavailable', source_unconfigured: 'Product reporting credentials or origin missing' })[alert.type] || alert.type}</span></li>)}</ul>}
       <IncidentList incidents={data.history.slice(0, 3)} />
       <Link className="panel-link" to="/uptime">View incident history <Icon icon="chevron-right" size={15} /></Link>
     </section>
@@ -90,17 +90,17 @@ export function Overview() {
     <>
       <PageTitle label="Monitoring" title="Operations overview" description="Availability, cash collected, and activity across your apps." />
       <div className="stat-grid">
-        <Stat label="Cash collected" value={money(data.income)} detail={`Reported by ${data.financeReportingApps}/${data.apps.length} apps`} icon="credit-card" tone="coral" />
+        <Stat label="Forte cash collected" value={money(data.income)} detail={`Reported by ${data.financeReportingApps}/${data.apps.length} apps`} icon="credit-card" tone="coral" />
         <Stat label="Total downtime" value={duration(data.downtime)} detail={`Observed for ${data.monitoredApps}/${data.apps.length} apps`} icon="time" tone="lavender" />
-        <Stat label="Activity events" value={number(data.activity)} detail={`Reported by ${data.activityReportingApps}/${data.apps.length} apps`} icon="chart" tone="mint" />
+        <Stat label="Reported activity" value={number(data.activity)} detail={`Reported by ${data.activityReportingApps}/${data.apps.length} apps`} icon="chart" tone="mint" />
         <Stat label="Operational apps" value={`${available} / ${data.apps.length}`} detail={`${data.openIncidents.length} open incident${data.openIncidents.length === 1 ? '' : 's'}`} icon="pulse" tone="gold" />
       </div>
       <div className="overview-grid"><ChartPanel data={data} selectable /><Attention data={data} /></div>
-      <SourceReports data={data} kind="activity" />
       <section className="apps-section">
         <div className="section-heading"><div><h2>Monitored apps</h2><p>Select an app to see its history and finances.</p></div><span>{data.apps.length} apps</span></div>
         <AppCards items={data.apps} />
       </section>
+      <SourceReports data={data} kind="activity" />
     </>
   );
 }
@@ -158,7 +158,7 @@ function FinanceBreakdown({ data }) {
 function FinanceStats({ data }) {
   return (
     <div className="stat-grid">
-      <Stat label="Cash collected" value={money(data.income)} detail={`Reported by ${data.financeReportingApps}/${data.apps.length} apps`} icon="credit-card" tone="coral" />
+      <Stat label="Forte cash collected" value={money(data.income)} detail={`Reported by ${data.financeReportingApps}/${data.apps.length} apps`} icon="credit-card" tone="coral" />
       <Stat label="Outstanding" value={money(data.outstanding)} detail={data.outstandingAsOf ? `Balance at ${dateLabel(data.outstandingAsOf)}` : 'No comparable balance available'} icon="time" tone="gold" />
       <Stat label="Cash expenses" value={money(data.costs)} detail="Costs attributed to apps" icon="bank-account" tone="lavender" />
       <Stat label="Net cash" value={money(data.netCash)} detail="Collections minus cash expenses" icon="chart" tone="mint" />
@@ -240,7 +240,7 @@ export function AppDetail() {
     <>
       <PageTitle label={app.category} title={app.name} description="Availability, finances, and usage for this app." />
       <div className="stat-grid">
-        <Stat label="Cash collected" value={money(data.income)} detail={`${money(data.outstanding)} outstanding`} icon="credit-card" tone="coral" />
+        <Stat label="Forte cash collected" value={money(data.income)} detail={`${money(data.outstanding)} outstanding`} icon="credit-card" tone="coral" />
         <Stat label="Successful probes" value={percent(app.uptime)} detail={`${duration(data.downtime)} down`} icon="pulse" tone="lavender" />
         <Stat label={app.metric} value={number(app.activity)} detail={`${number(app.secondary)} · ${app.secondaryMetric}`} icon="chart" tone="mint" />
         <Stat label="Net cash" value={money(data.netCash)} detail={`${money(data.costs)} in cash expenses`} icon="bank-account" tone="gold" />
