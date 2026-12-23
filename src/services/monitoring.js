@@ -25,11 +25,14 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
     const source = metrics.sources?.find((source) => source.appId === app.id);
     const keys = sourceActivityKeys[app.id] || [];
     const sourceActivity = source?.activity?.status === 'connected' ? source.activity : null;
+    const gatheraGross = app.id === 'gathera' && source?.finance?.status === 'connected'
+      ? source.finance.metrics.find(metric => metric.key === 'gross_payments_collected') : null;
     const primary = sourceActivity?.metrics.find(metric => metric.key === keys[0]);
     const secondary = sourceActivity?.metrics.find(metric => metric.key === keys[1]);
     return {
       ...app, source, initials: style?.initials || app.name.slice(0, 1).toUpperCase(), color: style?.color || '#b5a3ff',
       metric: primary?.label ?? app.primaryMetric, secondaryMetric: secondary?.label ?? app.secondaryMetric,
+      grossSmsReceipts: major(gatheraGross?.total), grossSmsReceiptCoverage: gatheraGross?.coverageDays ?? 0,
       income: major(app.finance?.cashCollectedMinor), costs: major(app.finance?.expensesMinor),
       netCash: major(app.finance?.netCashMinor), outstanding: major(app.finance?.outstandingMinor),
       activity: sourceActivity ? primary?.total ?? null : app.activity?.primaryCount ?? null, secondary: sourceActivity ? secondary?.total ?? null : app.activity?.secondaryCount ?? null, activeUserDays: sourceActivity ? null : app.activity?.activeUserDays ?? null,
@@ -52,9 +55,11 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
     downtimeTrend.push({ date, minutes: totalKnown(values) });
   }
   const finance = metrics.totals.finance;
+  const gathera = items.find(app => app.id === 'gathera');
   const activity = totalKnown(items.map(item => item.activity));
   return {
     apps: items, days: metrics.days, asOf: metrics.asOf, currency: metrics.currency,
+    grossSmsReceipts: gathera?.grossSmsReceipts ?? null, grossSmsReceiptCoverage: gathera?.grossSmsReceiptCoverage ?? 0,
     income: major(finance?.cashCollectedMinor), costs: major(finance?.expensesMinor), netCash: major(finance?.netCashMinor),
     outstanding: major(finance?.outstandingMinor), outstandingAsOf: finance?.outstandingAsOf ?? null,
     activity, downtime: totalKnown(items.map((app) => app.downtime)),
@@ -67,7 +72,9 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
         if (item.source?.activity?.status === 'connected') return item.source.activity.rows.find(day => day.date === row.date)?.[sourceActivityKeys[item.id]?.[0]] ?? null;
         return metrics.records.find(record => record.appId === item.id && record.date === row.date)?.activity?.primaryCount ?? null;
       }));
-      return { date: Date.parse(row.date), income: major(row.cashCollectedMinor), activity };
+      return { date: Date.parse(row.date), income: major(row.cashCollectedMinor), activity,
+        grossSmsReceipts: gathera?.source?.finance?.status === 'connected'
+          ? major(gathera.source.finance.rows.find(day => day.date === row.date)?.gross_payments_collected) : null };
     }),
     downtimeTrend,
     records: metrics.records.filter((row) => row.finance != null).map((row) => ({

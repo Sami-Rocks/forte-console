@@ -112,3 +112,24 @@ test('outdated backend cannot silently display an empty dashboard', async () => 
   assert.equal(res.status,502);
   assert.match(res.body.error,/outdated reporting revision/);
 });
+
+test('surfaces Gathera verified SMS payments separately from Forte cash, with daily values', () => {
+  const finance = { status: 'connected', metrics: [{ key: 'gross_payments_collected', total: 35000, coverageDays: 2 }], rows: [
+    { date: '2026-12-18', gross_payments_collected: 35000 },
+    { date: '2026-12-19', gross_payments_collected: 0 },
+  ] };
+  const data = normalizeOverview({ ...snapshot, metrics: { ...snapshot.metrics, sources: [{ appId: 'gathera', finance }] } });
+  assert.equal(data.grossSmsReceipts, 350);
+  assert.equal(data.apps[0].grossSmsReceipts, 350);
+  assert.equal(data.grossSmsReceiptCoverage, 2);
+  assert.equal(data.trend[0].grossSmsReceipts, 350);
+  assert.equal(data.trend[1].grossSmsReceipts, 0);
+  assert.equal(data.income, 123.45);
+  assert.equal(data.netCash, 103.45);
+});
+test('unavailable Gathera receipts are never shown as zero', () => {
+  const data = normalizeOverview({ ...snapshot, metrics: { ...snapshot.metrics, sources: [{ appId: 'gathera', finance: { status: 'unavailable' } }] } });
+  assert.equal(data.grossSmsReceipts, null);
+  assert.equal(data.grossSmsReceiptCoverage, 0);
+  assert.equal(data.trend[0].grossSmsReceipts, null);
+});
