@@ -7,6 +7,7 @@ import { AppCards, IncidentList, Stat, Status } from '@/components/interface/Met
 import { TrendChart } from '@/components/interface/TrendChart';
 
 const metrics = {
+  reportedReceipts: { label: 'Reported receipts', format: money, color: '--coral' },
   grossSmsReceipts: { label: 'Gathera SMS payments (gross)', format: money, color: '--coral' },
   income: { label: 'Forte cash collected', format: money, color: '--coral' },
   activity: { label: 'Activity events', format: number, color: '--mint' },
@@ -17,7 +18,7 @@ function PageTitle({ label, title, description }) {
   return <div className="page-title"><p className="eyebrow">{label}</p><h1>{title}</h1><p>{description}</p></div>;
 }
 
-function ChartPanel({ data, initial = 'income', selectable = false, activityLabel }) {
+function ChartPanel({ data, initial = 'reportedReceipts', selectable = false, activityLabel }) {
   const [selected, setSelected] = useState(initial);
   const config = metrics[selected];
   const label = selected === 'activity' && activityLabel ? activityLabel : config.label;
@@ -26,10 +27,10 @@ function ChartPanel({ data, initial = 'income', selectable = false, activityLabe
   return (
     <section className="panel trend-panel">
       <div className="panel-heading">
-        <div><h2>{selectable ? 'Performance' : label}</h2><p>{selected === 'minutes' ? 'Recorded incident time by UTC day; gaps indicate unknown coverage.' : selected === 'grossSmsReceipts' ? 'Verified paid SMS purchases by payment date. Gross receipts, before fees and costs; not net profit.' : 'Daily reported values. Product activity uses one primary metric per app; Forte cash is separately recorded.'}</p></div>
+        <div><h2>{selectable ? 'Performance' : label}</h2><p>{selected === 'minutes' ? 'Recorded incident time by UTC day; gaps indicate unknown coverage.' : selected === 'reportedReceipts' ? 'Gathera verified SMS receipts plus other Forte ledger collections. A single source per app/day; not net profit.' : selected === 'grossSmsReceipts' ? 'Verified paid SMS purchases by payment date. Gross receipts, before fees and costs; not net profit.' : 'Daily reported values. Product activity uses one primary metric per app; Forte cash is separately recorded.'}</p></div>
         {selectable && (
           <div className="segmented" aria-label="Chart metric">
-            {[['income', 'Forte cash'], ...(data.apps.some(app => app.id === 'gathera') ? [['grossSmsReceipts', 'SMS payments']] : []), ['activity', 'Activity'], ['minutes', 'Downtime']].map(([id, title]) => (
+            {[['reportedReceipts', 'Receipts'], ['income', 'Forte ledger'], ...(data.apps.some(app => app.id === 'gathera') ? [['grossSmsReceipts', 'SMS payments']] : []), ['activity', 'Activity'], ['minutes', 'Downtime']].map(([id, title]) => (
               <button type="button" key={id} aria-pressed={selected === id} onClick={() => setSelected(id)}>{title}</button>
             ))}
           </div>
@@ -38,7 +39,7 @@ function ChartPanel({ data, initial = 'income', selectable = false, activityLabe
       <strong className="chart-total">{config.format(value)}{selected === 'minutes' && value != null && <small> min</small>}</strong>
       {(selected === 'minutes' ? data.downtimeTrend : data.trend).some((row) => row[selected] != null)
         ? <TrendChart trend={selected === 'minutes' ? data.downtimeTrend : data.trend} metric={selected} {...config} label={label} />
-        : <p className="empty chart-empty">No reported {selected === 'minutes' ? 'incident time' : ['income', 'grossSmsReceipts'].includes(selected) ? 'financial data' : 'activity'} for this period.</p>}
+        : <p className="empty chart-empty">No reported {selected === 'minutes' ? 'incident time' : ['reportedReceipts', 'income', 'grossSmsReceipts'].includes(selected) ? 'financial data' : 'activity'} for this period.</p>}
     </section>
   );
 }
@@ -91,13 +92,13 @@ export function Overview() {
     <>
       <PageTitle label="Monitoring" title="Operations overview" description="Availability, cash collected, and activity across your apps." />
       <div className="stat-grid">
-        <Stat label="Forte cash collected" value={money(data.income)} detail={`Reported by ${data.financeReportingApps}/${data.apps.length} apps`} icon="credit-card" tone="coral" />
+        <Stat label="Total reported receipts" value={money(data.reportedReceipts)} detail={`Reported by ${data.receiptReportingApps}/${data.apps.length} apps · gross`} icon="credit-card" tone="coral" />
         <Stat label="Total downtime" value={duration(data.downtime)} detail={`Observed for ${data.monitoredApps}/${data.apps.length} apps`} icon="time" tone="lavender" />
         <Stat label="Reported activity" value={number(data.activity)} detail={`Reported by ${data.activityReportingApps}/${data.apps.length} apps`} icon="chart" tone="mint" />
         <Stat label="Operational apps" value={`${available} / ${data.apps.length}`} detail={`${data.openIncidents.length} open incident${data.openIncidents.length === 1 ? '' : 's'}`} icon="pulse" tone="gold" />
       </div>
       <GatheraReceiptSummary data={data} />
-      <div className="overview-grid"><ChartPanel data={data} initial={data.grossSmsReceipts != null && data.income == null ? 'grossSmsReceipts' : 'income'} selectable /><Attention data={data} /></div>
+      <div className="overview-grid"><ChartPanel data={data} initial="reportedReceipts" selectable /><Attention data={data} /></div>
       <section className="apps-section">
         <div className="section-heading"><div><h2>Monitored apps</h2><p>Select an app to see its history and finances.</p></div><span>{data.apps.length} apps</span></div>
         <AppCards items={data.apps} />
@@ -144,12 +145,12 @@ export function Uptime() {
 function FinanceBreakdown({ data }) {
   return (
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h2>Finances by app</h2><p>Net cash equals reported collections minus cash expenses. Coverage shows days reported.</p></div></div>
+      <div className="panel-heading"><div><h2>Finances by app</h2><p>Reported receipts include verified Gathera SMS purchases, otherwise ledger collections. Ledger cash and net cash remain separate.</p></div></div>
       <div className="table-scroll">
         <table>
-          <thead><tr><th>App</th><th>Collected</th><th>Outstanding</th><th>Cash expenses</th><th>Net cash</th><th>Coverage</th></tr></thead>
+          <thead><tr><th>App</th><th>Reported receipts</th><th>Ledger collections</th><th>Outstanding</th><th>Cash expenses</th><th>Ledger net cash</th><th>Receipt coverage</th></tr></thead>
           <tbody>{data.apps.map((app) => (
-            <tr key={app.id}><th><Link to={`/apps/${app.id}`}>{app.name}</Link></th><td>{money(app.income)}</td><td>{money(app.outstanding)}{app.finance?.outstandingAsOf && <small className="cell-subtitle">{dateLabel(app.finance.outstandingAsOf)}</small>}</td><td>{money(app.costs)}</td><td>{money(app.netCash)}</td><td>{app.financeCoverage}/{data.days}</td></tr>
+            <tr key={app.id}><th><Link to={`/apps/${app.id}`}>{app.name}</Link></th><td>{money(app.reportedReceipts)}</td><td>{money(app.income)}</td><td>{money(app.outstanding)}{app.finance?.outstandingAsOf && <small className="cell-subtitle">{dateLabel(app.finance.outstandingAsOf)}</small>}</td><td>{money(app.costs)}</td><td>{money(app.netCash)}</td><td>{app.receiptCoverage}/{data.days}</td></tr>
           ))}</tbody>
         </table>
       </div>
@@ -170,10 +171,10 @@ function GatheraReceiptSummary({ data }) {
 function FinanceStats({ data }) {
   return (
     <div className="stat-grid">
-      <Stat label="Forte cash collected" value={money(data.income)} detail={`Reported by ${data.financeReportingApps}/${data.apps.length} apps`} icon="credit-card" tone="coral" />
+      <Stat label="Total reported receipts" value={money(data.reportedReceipts)} detail={`Reported by ${data.receiptReportingApps}/${data.apps.length} apps · gross`} icon="credit-card" tone="coral" />
       <Stat label="Outstanding" value={money(data.outstanding)} detail={data.outstandingAsOf ? `Balance at ${dateLabel(data.outstandingAsOf)}` : 'No comparable balance available'} icon="time" tone="gold" />
       <Stat label="Cash expenses" value={money(data.costs)} detail="Costs attributed to apps" icon="bank-account" tone="lavender" />
-      <Stat label="Net cash" value={money(data.netCash)} detail="Collections minus cash expenses" icon="chart" tone="mint" />
+      <Stat label="Ledger net cash" value={money(data.netCash)} detail="Ledger collections minus ledger expenses" icon="chart" tone="mint" />
     </div>
   );
 }
@@ -197,13 +198,13 @@ function Infrastructure({ data }) {
 }
 
 function Transactions({ data }) {
-  const rows = [...data.records].sort((a, b) => b.date - a.date).slice(0, 12);
+  const rows = [...data.receiptRecords].sort((a, b) => b.date - a.date).slice(0, 12);
   return (
     <section className="panel table-panel">
-      <div className="panel-heading"><div><h2>Recent daily entries</h2><p>Reported daily cash totals and outstanding balances by app</p></div></div>
+      <div className="panel-heading"><div><h2>Recent daily entries</h2><p>Reported daily receipts and their source; balances and expenses come from the ledger.</p></div></div>
       <div className="table-scroll"><table>
-        <thead><tr><th>Date</th><th>App</th><th>Collected</th><th>Outstanding</th><th>Cash expenses</th></tr></thead>
-        <tbody>{rows.length === 0 && <tr><td colSpan={5} className="empty">No financial reports received.</td></tr>}{rows.map((row) => <tr key={`${row.date}-${row.appId}`}><td>{dateLabel(row.date)}</td><td>{row.appName}</td><td>{money(row.income)}</td><td>{money(row.outstanding)}</td><td>{money(row.costs)}</td></tr>)}</tbody>
+        <thead><tr><th>Date</th><th>App</th><th>Reported receipts</th><th>Source</th><th>Outstanding</th><th>Cash expenses</th></tr></thead>
+        <tbody>{rows.length === 0 && <tr><td colSpan={6} className="empty">No receipt entries received.</td></tr>}{rows.map((row) => <tr key={`${row.date}-${row.appId}`}><td>{dateLabel(row.date)}</td><td>{row.appName}</td><td>{money(row.income)}</td><td>{row.basis}</td><td>{money(row.outstanding)}</td><td>{money(row.costs)}</td></tr>)}</tbody>
       </table></div>
     </section>
   );
@@ -253,12 +254,12 @@ export function AppDetail() {
     <>
       <PageTitle label={app.category} title={app.name} description="Availability, finances, and usage for this app." />
       <div className="stat-grid">
-        <Stat label={app.id === 'gathera' ? 'SMS payments (gross)' : 'Forte cash collected'} value={money(app.id === 'gathera' ? app.grossSmsReceipts : data.income)} detail={app.id === 'gathera' ? `${app.grossSmsReceiptCoverage}/${data.days} days reported · before fees` : `${money(data.outstanding)} outstanding`} icon="credit-card" tone="coral" />
+        <Stat label="Reported receipts" value={money(app.reportedReceipts)} detail={`${app.receiptCoverage}/${data.days} days reported · gross`} icon="credit-card" tone="coral" />
         <Stat label="Successful probes" value={percent(app.uptime)} detail={`${duration(data.downtime)} down`} icon="pulse" tone="lavender" />
         <Stat label={app.metric} value={number(app.activity)} detail={`${number(app.secondary)} · ${app.secondaryMetric}`} icon="chart" tone="mint" />
         <Stat label="Net cash" value={money(data.netCash)} detail={`${money(data.costs)} in cash expenses`} icon="bank-account" tone="gold" />
       </div>
-      <div className="overview-grid"><ChartPanel key={appId} data={data} initial={app.id === 'gathera' ? 'grossSmsReceipts' : 'income'} selectable activityLabel={app.metric} /><History data={data} /></div>
+      <div className="overview-grid"><ChartPanel key={appId} data={data} initial="reportedReceipts" selectable activityLabel={app.metric} /><History data={data} /></div>
       <Availability data={data} />
       <SourceReports data={data} kind="activity" />
       <SourceReports data={data} kind="finance" />

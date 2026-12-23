@@ -133,3 +133,36 @@ test('unavailable Gathera receipts are never shown as zero', () => {
   assert.equal(data.grossSmsReceiptCoverage, 0);
   assert.equal(data.trend[0].grossSmsReceipts, null);
 });
+
+test('includes verified SMS payments in overall collections once, even when a ledger overlaps', () => {
+  const gathera = { appId: 'gathera', finance: { status: 'connected',
+    metrics: [{ key: 'gross_payments_collected', total: 35000, coverageDays: 2 }],
+    rows: [{ date: '2026-12-18', gross_payments_collected: 35000 }, { date: '2026-12-19', gross_payments_collected: 0 }] } };
+  const idaba = { appId: 'idaba-eats', finance: { status: 'connected',
+    metrics: [{ key: 'merchantSalesMinor', total: 900000, coverageDays: 2 }],
+    rows: [{ date: '2026-12-18', merchantSalesMinor: 900000 }] } };
+  const data = normalizeOverview({ ...snapshot, metrics: { ...snapshot.metrics,
+    apps: [...snapshot.metrics.apps, { id: 'idaba-eats', name: 'Idaba Eats', finance: null, activity: null }],
+    records: [...snapshot.metrics.records, { appId: 'relay', date: '2026-12-19', finance: { cashCollectedMinor: 1500 } }],
+    sources: [gathera, idaba],
+  } });
+  assert.equal(data.reportedReceipts, 365);
+  assert.equal(data.apps[0].reportedReceipts, 350);
+  assert.equal(data.apps[2].reportedReceipts, null);
+  assert.equal(data.receiptReportingApps, 2);
+  assert.equal(data.trend[0].reportedReceipts, 350);
+  assert.equal(data.trend[1].reportedReceipts, 15);
+  assert.equal(data.income, 123.45);
+  assert.equal(data.netCash, 103.45);
+  assert.equal(data.receiptRecords.find(r => r.appId === 'gathera').basis, 'Verified SMS purchases');
+  assert.equal(data.receiptRecords.find(r => r.appId === 'relay').basis, 'Forte ledger');
+});
+
+test('falls back to ledger on missing source days without inventing receipts', () => {
+  const data = normalizeOverview({ ...snapshot, metrics: { ...snapshot.metrics, sources: [{ appId: 'gathera', finance: { status: 'unavailable' } }] } });
+  assert.equal(data.reportedReceipts, 123.45);
+  assert.equal(data.trend[0].reportedReceipts, 123.45);
+  assert.equal(data.trend[1].reportedReceipts, null);
+  assert.equal(data.receiptReportingApps, 1);
+  assert.equal(data.apps[0].receiptCoverage, 1);
+});

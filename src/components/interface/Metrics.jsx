@@ -28,7 +28,7 @@ export function AppCards({ items }) {
           </div>
           <Status status={app.status} />
           <dl>
-            <div><dt>{app.id === 'gathera' ? 'SMS purchases (gross)' : 'Forte cash collected'}</dt><dd>{money(app.id === 'gathera' ? app.grossSmsReceipts : app.income)}</dd></div>
+            <div><dt>Reported receipts</dt><dd>{money(app.reportedReceipts)}</dd></div>
             <div><dt>Downtime</dt><dd>{duration(app.downtime)}</dd></div>
             <div><dt>{app.metric}</dt><dd>{number(app.activity)}</dd></div>
           </dl>

@@ -41,6 +41,36 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
       financeCoverage: app.finance?.coverageDays ?? 0, activityCoverage: sourceActivity ? primary?.coverageDays ?? 0 : app.activity?.coverageDays ?? 0,
     };
   });
+  // One collections figure per app per UTC date. For Gathera, use the verified
+  // SMS purchase report when known, otherwise use its Forte ledger collections.
+  // Never add both on the same date: they may describe the same payment.
+  // Other apps contribute only Forte's own ledger cash, not merchant sales.
+  const receiptDays = new Map(metrics.trend.map(row => [row.date, []]));
+  const receiptRecords = [];
+  for (const app of items) {
+    const sourceRows = app.id === 'gathera' && app.source?.finance?.status === 'connected'
+      ? new Map(app.source.finance.rows.map(row => [row.date, row.gross_payments_collected])) : new Map();
+    const ledgerRows = new Map(metrics.records.filter(row => row.appId === app.id && row.finance != null)
+      .map(row => [row.date, row.finance]));
+    const values = [];
+    for (const [date, daily] of receiptDays) {
+      const gross = sourceRows.get(date);
+      const ledger = ledgerRows.get(date);
+      const collected = gross ?? ledger?.cashCollectedMinor ?? null;
+      values.push(collected);
+      daily.push(collected);
+      // Keep meaningful receipts and ledger entries; zero-only product days
+      // remain visible in the chart but do not crowd out recent payments.
+      if (ledger || (collected != null && collected > 0)) receiptRecords.push({
+        appId: app.id, appName: app.name, date: Date.parse(date),
+        income: major(collected), basis: gross != null ? 'Verified SMS purchases' : 'Forte ledger',
+        costs: major(ledger?.expensesMinor), outstanding: major(ledger?.outstandingMinor),
+      });
+    }
+    app.reportedReceipts = major(totalKnown(values));
+    app.receiptCoverage = values.filter(value => value != null).length;
+  }
+  const reportedReceipts = major(totalKnown([...receiptDays.values()].map(totalKnown)));
   const downtimeTrend = [];
   // The uptime window is rolling, while financial/activity windows use UTC dates.
   // Only outage intervals are known by day; do not invent zero downtime for unsampled days.
@@ -59,6 +89,7 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
   const activity = totalKnown(items.map(item => item.activity));
   return {
     apps: items, days: metrics.days, asOf: metrics.asOf, currency: metrics.currency,
+    reportedReceipts, receiptReportingApps: items.filter(app => app.receiptCoverage > 0).length, receiptRecords,
     grossSmsReceipts: gathera?.grossSmsReceipts ?? null, grossSmsReceiptCoverage: gathera?.grossSmsReceiptCoverage ?? 0,
     income: major(finance?.cashCollectedMinor), costs: major(finance?.expensesMinor), netCash: major(finance?.netCashMinor),
     outstanding: major(finance?.outstandingMinor), outstandingAsOf: finance?.outstandingAsOf ?? null,
@@ -72,7 +103,7 @@ export function normalizeOverview({ uptime, metrics, alerts }) {
         if (item.source?.activity?.status === 'connected') return item.source.activity.rows.find(day => day.date === row.date)?.[sourceActivityKeys[item.id]?.[0]] ?? null;
         return metrics.records.find(record => record.appId === item.id && record.date === row.date)?.activity?.primaryCount ?? null;
       }));
-      return { date: Date.parse(row.date), income: major(row.cashCollectedMinor), activity,
+      return { date: Date.parse(row.date), reportedReceipts: major(totalKnown(receiptDays.get(row.date) || [])), income: major(row.cashCollectedMinor), activity,
         grossSmsReceipts: gathera?.source?.finance?.status === 'connected'
           ? major(gathera.source.finance.rows.find(day => day.date === row.date)?.gross_payments_collected) : null };
     }),
