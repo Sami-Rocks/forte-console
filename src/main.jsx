@@ -17,18 +17,28 @@ function Application({ onSignOut }) {
   const appId = matchPath('/apps/:appId', pathname)?.params.appId;
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const key = JSON.stringify([state.days, appId, revision]);
+  const scope = JSON.stringify([state.days, appId]);
+  const key = JSON.stringify([scope, revision]);
   useEffect(() => {
     const controller = new AbortController();
     monitoringService.getOverview(state.days, appId, controller.signal)
-      .then((overview) => { if (!controller.signal.aborted) setResult({ key, overview }); })
-      .catch((error) => { if (!controller.signal.aborted) { if (error.status === 401) onSignOut(); else setResult({ key, error: error.message }); } });
+      .then((overview) => { if (!controller.signal.aborted) setResult({ key, scope, overview }); })
+      .catch((error) => { if (!controller.signal.aborted) { if (error.status === 401) onSignOut(); else setResult({ key, scope, error: error.message }); } });
     return () => controller.abort();
-  }, [key, state.days, appId]);
-  const current = result?.key === key ? result : null;
+  }, [key, scope, state.days, appId]);
+  useEffect(() => {
+    // Refresh while visible, and once when returning to an idle tab.
+    // The proxy timeout is shorter than this interval.
+    const refreshVisible = () => { if (document.visibilityState === 'visible') setRevision(n => n + 1); };
+    const interval = setInterval(refreshVisible, 60_000);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', refreshVisible); };
+  }, []);
+  const current = result?.scope === scope ? result : null;
+  const refreshing = Boolean(current && current.key !== key);
 
   return (
-    <Data.Provider value={{ state, overview: current?.overview, error: current?.error, loading: !current, refresh: () => setRevision((n) => n + 1), signOut: onSignOut }}>
+    <Data.Provider value={{ state, overview: current?.overview, error: refreshing ? undefined : current?.error, loading: !current || (refreshing && !current.overview), refreshing, refresh: () => setRevision((n) => n + 1), signOut: onSignOut }}>
       <Dispatch.Provider value={dispatch}><Main /></Dispatch.Provider>
     </Data.Provider>
   );

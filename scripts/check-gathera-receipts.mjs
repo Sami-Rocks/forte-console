@@ -8,7 +8,7 @@ if (!token) throw new Error('Forte reporting credential unavailable');
 const url = new URL('https://forte-backend-436954285663.europe-west2.run.app/api/v1/overview');
 url.searchParams.set('days',days);
 url.searchParams.set('app','gathera');
-const response = await fetch(url,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(30000)});
+const response = await fetch(url,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(45_000)});
 if (!response.ok) throw new Error('Forte reporting HTTP '+response.status);
 const body = await response.json();
 const report = body.metrics?.sources?.find(source=>source.appId==='gathera')?.finance;

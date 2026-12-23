@@ -31,3 +31,18 @@ exact HTTPS origin.
 
 Product finance reports remain separate from Forte cash/profit. Missing values
 remain unavailable, and availability statistics reflect only observed checks.
+
+### Connection audit
+
+The Console automatically refreshes every minute while its tab is visible.
+The overall receipts total includes verified Gathera SMS purchases instead of
+the Gathera ledger on overlapping dates, with ledger fallback on unknown
+source dates; other apps contribute Forte ledger collections only. This
+prevents double counting, but cannot reconcile distinct receipts recorded in
+both systems on the same date. Ledger net cash and merchant sales are separate.
+
+Run `node scripts/audit-connections.mjs` from the authorized owner terminal
+to inspect active Cloud Run revisions, reject invalid credentials, confirm
+the Console's unauthenticated API protection, and verify 7-, 30-, and 90-day
+report coverage, health and aggregate consistency. It prints no secret
+values or individual records. Missing source metrics remain explicit.

@@ -31,7 +31,7 @@ export function reportingHandler(env, fetcher = fetch) {
     try {
       const result = await fetcher(target, {
         headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
-        signal: AbortSignal.timeout(15000), redirect: 'error',
+        signal: AbortSignal.timeout(40_000), redirect: 'error',
       });
       if (!result.ok) {
         const message = result.status === 401 ? 'The console reporting credential was rejected.' : 'FORTE reporting is currently unavailable.';
